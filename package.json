@@ -1,0 +1,7 @@
+{
+  "name": "tram-problem-demo",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "npx serve . -l $PORT -s"
+  }
+}

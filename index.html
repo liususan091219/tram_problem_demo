@@ -212,7 +212,7 @@
     </div>
     <div class="rule-item">
       <div class="rule-icon tram">T</div>
-      <div><strong style="color:var(--green)">Tram</strong> from s to 2s: costs <strong>2 minutes</strong>.</div>
+      <div><strong style="color:var(--green)">Tram</strong> from s to 2s: costs <strong>2 minutes</strong>. Only when 2s &le; n.</div>
     </div>
     <div class="rule-item">
       <div class="rule-icon fail">!</div>
@@ -315,26 +315,22 @@
     for (let iter = 0; iter < 200; iter++) {
       let maxDelta = 0;
       for (let s = n - 1; s >= 1; s--) {
-        // Walk: 1 + V[s+1]
+        // Walk: cost 1, go to s+1
         const walkVal = 1 + V[s + 1];
-        // Tram: 2 + (1-p)*V[min(2s,n)] + p*V[s]
-        // => tramVal = 2 + (1-p)*V[min(2s,n)] + p*V[s]
-        // => (1-p)*tramVal_part... solve: tramVal - p*V[s] = 2 + (1-p)*V[min(2s,n)]
-        // But V[s] = min(walkVal, tramVal), and tramVal depends on V[s].
-        // For tram: E[time|tram at s] = 2 + (1-p)*V[min(2s,n)] + p*E[time|at s again]
-        // If policy is tram at s: V[s] = 2 + (1-p)*V[min(2s,n)] + p*V[s]
-        //   => V[s]*(1-p) = 2 + (1-p)*V[min(2s,n)]
-        //   => V[s] = (2 + (1-p)*V[min(2s,n)]) / (1-p)  ... only if p < 1
-        // But we want: tramVal = what V[s] would be if we chose tram (may retry tram or switch)
-        // Simpler: just do standard Bellman with current V:
-        // tramVal = 2 + (1-p)*V[min(2s,n)] + p*V[s]  (using previous iteration's V[s])
-        const dest = Math.min(2 * s, n);
-        const tramVal = 2 + (1 - p) * V[dest] + p * V[s];
-        const newV = Math.min(walkVal, tramVal);
+        // Tram: only available when 2*s <= n
+        let newV;
+        if (2 * s <= n) {
+          const dest = 2 * s;
+          const tramVal = 2 + (1 - p) * V[dest] + p * V[s];
+          newV = Math.min(walkVal, tramVal);
+          policy[s] = (tramVal < walkVal) ? 'tram' : 'walk';
+        } else {
+          newV = walkVal;
+          policy[s] = 'walk';
+        }
         const delta = Math.abs(newV - V[s]);
         if (delta > maxDelta) maxDelta = delta;
         V[s] = newV;
-        policy[s] = (tramVal < walkVal) ? 'tram' : 'walk';
       }
       if (maxDelta < 1e-9) break;
     }
@@ -480,6 +476,12 @@
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }
 
+  // ---- Update tram button availability ----
+  function updateTramButton() {
+    if (!playing) return;
+    btnTram.disabled = (pos >= N || 2 * pos > N);
+  }
+
   // ---- Start Game ----
   function startGame() {
     N = getN();
@@ -504,9 +506,7 @@
 
     btnStart.disabled = true;
     btnWalk.disabled = false;
-    btnTram.disabled = (pos * 2 > N && pos < N) ? true : false;
-    // Tram always available: even if 2s > n, tram goes to min(2s,n)
-    btnTram.disabled = false;
+    btnTram.disabled = (2 * pos > N);
 
     setStatus('info', `You are at block ${pos}. Walk (+1, 1min) or Tram (x2, 2min, ${(failProb*100).toFixed(0)}% fail)?`);
     addLog('walk', `Starting at block 1. Goal: block ${N}.`);
@@ -545,6 +545,7 @@
     updateStats();
     drawArcs();
     scrollToPos();
+    updateTramButton();
 
     if (!checkWin()) {
       setStatus('info', `Walked to block ${pos}. Total: ${totalTime} min.`);
@@ -553,9 +554,9 @@
 
   // ---- Tram ----
   function doTram() {
-    if (!playing || pos >= N) return;
+    if (!playing || pos >= N || 2 * pos > N) return;
     const from = pos;
-    const dest = Math.min(2 * pos, N);
+    const dest = 2 * pos;
     totalTime += 2;
 
     const success = Math.random() >= failProb;
@@ -571,6 +572,7 @@
       updateStats();
       drawArcs();
       scrollToPos();
+      updateTramButton();
 
       // Flash green
       const cell = document.getElementById('cell-' + pos);

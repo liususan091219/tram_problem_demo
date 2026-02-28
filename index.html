@@ -634,18 +634,30 @@
   }
 
   // ---- Settings live update ----
-  document.getElementById('inputN').addEventListener('input', () => {
-    document.getElementById('ruleFailProb').textContent = getFailProb();
-    statGoal.textContent = getN();
-  });
-  document.getElementById('inputFail').addEventListener('input', () => {
-    document.getElementById('ruleFailProb').textContent = getFailProb();
-  });
+  // ---- Live-update when settings change (only before game starts) ----
+  function onSettingsChange() {
+    if (playing) return;
+    N = getN();
+    failProb = getFailProb();
+    document.getElementById('ruleFailProb').textContent = failProb;
+    statGoal.textContent = N;
+    pos = 1;
+    const { policy } = computeOptimalPolicy();
+    statOptimal.textContent = optimalTime.toFixed(1);
+    renderStreet(policy);
+    updateStats();
+    setStatus('info', `n=${N}, failProb=${failProb}. Press Start to begin.`);
+  }
+  document.getElementById('inputN').addEventListener('input', onSettingsChange);
+  document.getElementById('inputFail').addEventListener('input', onSettingsChange);
 
   // ---- Init ----
   N = getN();
   failProb = getFailProb();
-  renderStreet(null);
+  const initResult = computeOptimalPolicy();
+  statGoal.textContent = N;
+  statOptimal.textContent = optimalTime.toFixed(1);
+  renderStreet(initResult.policy);
   updateStats();
 </script>
 </body>

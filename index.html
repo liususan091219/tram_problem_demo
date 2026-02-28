@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tram Problem - MDP Demo</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --surface2: #f0f0f4;
+    --border: #d8d8e0;
+    --text: #1a1a2e;
+    --dim: #6b6b80;
+    --green: #16a34a;
+    --green-bg: rgba(22,163,74,0.08);
+    --red: #dc2626;
+    --red-bg: rgba(220,38,38,0.07);
+    --yellow: #d97706;
+    --yellow-bg: rgba(217,119,6,0.07);
+    --blue: #2563eb;
+    --blue-bg: rgba(37,99,235,0.07);
+    --cyan: #0891b2;
+    --purple: #7c3aed;
+    --orange: #ea580c;
+    --orange-bg: rgba(234,88,12,0.08);
+  }
+
+  body {
+    font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Cascadia Code', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    line-height: 1.5;
+  }
+
+  h1 { font-size: 28px; font-weight: 700; margin-bottom: 4px; letter-spacing: -0.5px; }
+  .subtitle { color: var(--dim); font-size: 14px; margin-bottom: 24px; }
+
+  /* Layout */
+  .game-container {
+    display: flex;
+    gap: 20px;
+    width: 100%;
+    max-width: 1100px;
+    align-items: flex-start;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+    margin-bottom: 16px;
+  }
+  .side-panel { width: 260px; flex-shrink: 0; }
+  .main-panel { flex: 1; min-width: 0; }
+
+  /* Rules */
+  .rule-item { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; font-size: 13px; }
+  .rule-icon {
+    width: 28px; height: 28px; border-radius: 8px; display: flex;
+    align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex-shrink: 0;
+  }
+  .rule-icon.walk { background: var(--blue-bg); color: var(--blue); }
+  .rule-icon.tram { background: var(--green-bg); color: var(--green); }
+  .rule-icon.fail { background: var(--red-bg); color: var(--red); }
+
+  /* Settings */
+  .settings { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .setting { display: flex; justify-content: space-between; align-items: center; }
+  .setting label { font-size: 12px; color: var(--dim); font-weight: 600; }
+  .setting input {
+    width: 70px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+    font-family: inherit; font-size: 13px; text-align: center; background: var(--surface2);
+  }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 14px; font-weight: 700;
+    padding: 10px 24px; border-radius: 10px; border: 2px solid transparent;
+    cursor: pointer; transition: all 0.15s; letter-spacing: 0.5px;
+  }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-walk { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
+  .btn-walk:hover:not(:disabled) { background: rgba(37,99,235,0.18); transform: translateY(-1px); }
+  .btn-tram { background: var(--green-bg); color: var(--green); border-color: var(--green); }
+  .btn-tram:hover:not(:disabled) { background: rgba(22,163,74,0.18); transform: translateY(-1px); }
+  .btn-start { background: var(--orange-bg); color: var(--orange); border-color: var(--orange); padding: 10px 32px; }
+  .btn-start:hover:not(:disabled) { background: rgba(234,88,12,0.18); transform: translateY(-1px); }
+  .btn-reset { background: var(--surface2); color: var(--dim); border-color: var(--border); padding: 10px 20px; font-size: 12px; }
+  .btn-reset:hover:not(:disabled) { background: var(--border); }
+
+  /* Status */
+  .status { font-size: 13px; min-height: 22px; text-align: center; padding: 8px 12px; border-radius: 8px; margin-bottom: 14px; }
+  .status.info { background: var(--blue-bg); color: var(--blue); }
+  .status.success { background: var(--green-bg); color: var(--green); }
+  .status.fail { background: var(--red-bg); color: var(--red); }
+  .status.warn { background: var(--yellow-bg); color: var(--yellow); }
+
+  /* Street visualization */
+  .street-wrapper { overflow-x: auto; padding: 10px 0; margin-bottom: 10px; }
+  .street {
+    display: flex; align-items: flex-end; gap: 0; min-width: min-content;
+    padding: 0 10px;
+  }
+  .block {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-width: 36px; position: relative;
+  }
+  .block-label {
+    font-size: 10px; color: var(--dim); font-weight: 600;
+  }
+  .block-cell {
+    width: 32px; height: 32px; border-radius: 6px; border: 2px solid var(--border);
+    background: var(--surface2); display: flex; align-items: center; justify-content: center;
+    font-size: 14px; transition: all 0.3s; position: relative;
+  }
+  .block-cell.current {
+    border-color: var(--orange); background: var(--orange-bg);
+    box-shadow: 0 0 8px rgba(234,88,12,0.3);
+  }
+  .block-cell.goal {
+    border-color: var(--purple); background: rgba(124,58,237,0.08);
+  }
+  .block-cell.visited {
+    background: rgba(37,99,235,0.06); border-color: rgba(37,99,235,0.2);
+  }
+  .block-policy {
+    font-size: 9px; font-weight: 700; margin-top: 1px; height: 14px;
+  }
+  .block-policy.walk-p { color: var(--blue); }
+  .block-policy.tram-p { color: var(--green); }
+
+  /* Action arc drawn above blocks */
+  .arc-layer {
+    position: relative; width: 100%; height: 50px; margin-bottom: -6px;
+  }
+  .arc-layer svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+
+  /* Stats row */
+  .stats-row {
+    display: flex; gap: 16px; justify-content: center; margin-bottom: 14px; flex-wrap: wrap;
+  }
+  .stat-box {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 16px; text-align: center; min-width: 90px;
+  }
+  .stat-label { font-size: 10px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+  .stat-value { font-size: 20px; font-weight: 700; color: var(--text); }
+  .stat-value.time-val { color: var(--orange); }
+
+  /* Log */
+  .log-panel { max-height: 200px; overflow-y: auto; }
+  .log-entry { font-size: 11px; padding: 4px 0; border-bottom: 1px solid var(--surface2); display: flex; gap: 8px; }
+  .log-entry .log-time { color: var(--dim); min-width: 30px; }
+  .log-entry .log-icon { min-width: 18px; text-align: center; }
+  .log-entry.walk-log .log-icon { color: var(--blue); }
+  .log-entry.tram-log .log-icon { color: var(--green); }
+  .log-entry.fail-log .log-icon { color: var(--red); }
+  .log-entry.arrive-log .log-icon { color: var(--purple); }
+
+  /* Tram animation */
+  @keyframes tramShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+  .block-cell.tram-fail {
+    animation: tramShake 0.5s;
+    border-color: var(--red); background: var(--red-bg);
+  }
+  .block-cell.tram-success {
+    border-color: var(--green); background: var(--green-bg);
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .game-container { flex-direction: column; align-items: center; }
+    .side-panel, .main-panel { width: 100%; max-width: 500px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Tram Problem</h1>
+<p class="subtitle">MDP Example: Walk or take the tram?</p>
+
+<div class="game-container">
+
+  <!-- LEFT: Rules + Settings -->
+  <div class="panel side-panel">
+    <div class="panel-title">Rules</div>
+    <div class="rule-item">
+      <div class="rule-icon walk">W</div>
+      <div><strong style="color:var(--blue)">Walk</strong> from s to s+1: costs <strong>1 minute</strong>.</div>
+    </div>
+    <div class="rule-item">
+      <div class="rule-icon tram">T</div>
+      <div><strong style="color:var(--green)">Tram</strong> from s to 2s: costs <strong>2 minutes</strong>.</div>
+    </div>
+    <div class="rule-item">
+      <div class="rule-icon fail">!</div>
+      <div>Tram <strong style="color:var(--red)">fails</strong> with probability <strong id="ruleFailProb">0.5</strong>. You stay at s, still pay 2 min.</div>
+    </div>
+
+    <div class="settings">
+      <div class="setting">
+        <label>Blocks (n)</label>
+        <input type="number" id="inputN" value="25" min="2" max="100">
+      </div>
+      <div class="setting">
+        <label>Fail prob</label>
+        <input type="text" id="inputFail" value="0.5">
+      </div>
+    </div>
+
+    <div style="margin-top:16px">
+      <div class="panel-title">Action Log</div>
+      <div class="log-panel" id="logPanel"></div>
+    </div>
+  </div>
+
+  <!-- CENTER: Main play area -->
+  <div class="panel main-panel">
+    <div class="panel-title">Street</div>
+
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-label">Position</div>
+        <div class="stat-value" id="statPos">1</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Goal</div>
+        <div class="stat-value" id="statGoal">25</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Time</div>
+        <div class="stat-value time-val" id="statTime">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Optimal</div>
+        <div class="stat-value" id="statOptimal" style="color:var(--purple)">--</div>
+      </div>
+    </div>
+
+    <div class="arc-layer" id="arcLayer"><svg id="arcSvg"></svg></div>
+    <div class="street-wrapper"><div class="street" id="street"></div></div>
+
+    <div class="status info" id="statusMsg">Press Start to begin from block 1.</div>
+
+    <div class="btn-row" style="justify-content:center">
+      <button class="btn-start" id="btnStart" onclick="startGame()">Start</button>
+      <button class="btn-walk" id="btnWalk" onclick="doWalk()" disabled>Walk (+1)</button>
+      <button class="btn-tram" id="btnTram" onclick="doTram()" disabled>Tram (x2)</button>
+      <button class="btn-reset" id="btnReset" onclick="resetGame()">Reset</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---- State ----
+  let N = 25;
+  let failProb = 0.5;
+  let pos = 1;
+  let totalTime = 0;
+  let playing = false;
+  let visited = new Set();
+  let arcs = []; // {from, to, type: 'walk'|'tram'|'fail'}
+  let optimalTime = null;
+
+  // ---- DOM refs ----
+  const streetEl = document.getElementById('street');
+  const arcSvg = document.getElementById('arcSvg');
+  const statusMsg = document.getElementById('statusMsg');
+  const logPanel = document.getElementById('logPanel');
+  const btnStart = document.getElementById('btnStart');
+  const btnWalk = document.getElementById('btnWalk');
+  const btnTram = document.getElementById('btnTram');
+  const statPos = document.getElementById('statPos');
+  const statGoal = document.getElementById('statGoal');
+  const statTime = document.getElementById('statTime');
+  const statOptimal = document.getElementById('statOptimal');
+
+  // ---- Getters ----
+  function getN() { return Math.max(2, Math.min(100, parseInt(document.getElementById('inputN').value) || 25)); }
+  function getFailProb() {
+    const v = parseFloat(document.getElementById('inputFail').value);
+    return (isNaN(v) || v < 0 || v > 1) ? 0.5 : v;
+  }
+
+  // ---- Value Iteration ----
+  function computeOptimalPolicy() {
+    const n = N;
+    const p = failProb;
+    // V[s] = expected time from s to n under optimal policy
+    const V = new Float64Array(n + 1);
+    const policy = new Array(n + 1).fill('walk');
+    // V[n] = 0
+    for (let iter = 0; iter < 200; iter++) {
+      let maxDelta = 0;
+      for (let s = n - 1; s >= 1; s--) {
+        // Walk: 1 + V[s+1]
+        const walkVal = 1 + V[s + 1];
+        // Tram: 2 + (1-p)*V[min(2s,n)] + p*V[s]
+        // => tramVal = 2 + (1-p)*V[min(2s,n)] + p*V[s]
+        // => (1-p)*tramVal_part... solve: tramVal - p*V[s] = 2 + (1-p)*V[min(2s,n)]
+        // But V[s] = min(walkVal, tramVal), and tramVal depends on V[s].
+        // For tram: E[time|tram at s] = 2 + (1-p)*V[min(2s,n)] + p*E[time|at s again]
+        // If policy is tram at s: V[s] = 2 + (1-p)*V[min(2s,n)] + p*V[s]
+        //   => V[s]*(1-p) = 2 + (1-p)*V[min(2s,n)]
+        //   => V[s] = (2 + (1-p)*V[min(2s,n)]) / (1-p)  ... only if p < 1
+        // But we want: tramVal = what V[s] would be if we chose tram (may retry tram or switch)
+        // Simpler: just do standard Bellman with current V:
+        // tramVal = 2 + (1-p)*V[min(2s,n)] + p*V[s]  (using previous iteration's V[s])
+        const dest = Math.min(2 * s, n);
+        const tramVal = 2 + (1 - p) * V[dest] + p * V[s];
+        const newV = Math.min(walkVal, tramVal);
+        const delta = Math.abs(newV - V[s]);
+        if (delta > maxDelta) maxDelta = delta;
+        V[s] = newV;
+        policy[s] = (tramVal < walkVal) ? 'tram' : 'walk';
+      }
+      if (maxDelta < 1e-9) break;
+    }
+    optimalTime = V[1];
+    return { V, policy };
+  }
+
+  // ---- Render Street ----
+  function renderStreet(policyArr) {
+    streetEl.innerHTML = '';
+    for (let i = 1; i <= N; i++) {
+      const block = document.createElement('div');
+      block.className = 'block';
+      block.id = 'block-' + i;
+
+      const label = document.createElement('div');
+      label.className = 'block-label';
+      label.textContent = i;
+
+      const cell = document.createElement('div');
+      cell.className = 'block-cell';
+      cell.id = 'cell-' + i;
+      if (i === pos) { cell.classList.add('current'); cell.textContent = '\u{1F9D1}'; }
+      else if (i === N) { cell.classList.add('goal'); cell.textContent = '\u{1F3C1}'; }
+      else if (visited.has(i)) { cell.classList.add('visited'); }
+
+      const pol = document.createElement('div');
+      pol.className = 'block-policy';
+      if (policyArr && i < N) {
+        pol.textContent = policyArr[i] === 'tram' ? 'T' : 'W';
+        pol.classList.add(policyArr[i] === 'tram' ? 'tram-p' : 'walk-p');
+      }
+
+      block.appendChild(label);
+      block.appendChild(cell);
+      block.appendChild(pol);
+      streetEl.appendChild(block);
+    }
+  }
+
+  // ---- Draw Arcs ----
+  function drawArcs() {
+    arcSvg.innerHTML = '';
+    if (arcs.length === 0) return;
+    // Get block positions
+    const blocks = {};
+    for (let i = 1; i <= N; i++) {
+      const el = document.getElementById('block-' + i);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const pr = streetEl.parentElement.getBoundingClientRect();
+        blocks[i] = r.left - pr.left + r.width / 2;
+      }
+    }
+    const svgRect = arcSvg.parentElement.getBoundingClientRect();
+
+    arcs.forEach((arc, idx) => {
+      const x1 = blocks[arc.from];
+      const x2 = blocks[arc.to] || blocks[arc.from];
+      if (x1 === undefined) return;
+
+      const color = arc.type === 'walk' ? '#2563eb' :
+                    arc.type === 'tram' ? '#16a34a' : '#dc2626';
+      const dashArray = arc.type === 'fail' ? '4,3' : 'none';
+
+      if (arc.type === 'fail') {
+        // Draw a small X at the from position
+        const cx = x1;
+        const cy = 35;
+        const cross = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        cross.setAttribute('x', cx);
+        cross.setAttribute('y', cy);
+        cross.setAttribute('text-anchor', 'middle');
+        cross.setAttribute('fill', color);
+        cross.setAttribute('font-size', '16');
+        cross.setAttribute('font-weight', '700');
+        cross.textContent = '\u2717';
+        arcSvg.appendChild(cross);
+        return;
+      }
+
+      // Draw arc from x1 to x2
+      const midX = (x1 + x2) / 2;
+      const span = Math.abs(x2 - x1);
+      const arcHeight = Math.min(40, 15 + span * 0.08);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const d = `M ${x1} 48 Q ${midX} ${48 - arcHeight} ${x2} 48`;
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', arc.type === 'tram' ? '2.5' : '1.5');
+      path.setAttribute('stroke-dasharray', dashArray);
+      path.setAttribute('opacity', '0.7');
+
+      // Arrowhead
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      arrow.setAttribute('points', `${x2},48 ${x2-5},42 ${x2-5},54`);
+      arrow.setAttribute('fill', color);
+      arrow.setAttribute('opacity', '0.7');
+
+      // Label
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', midX);
+      label.setAttribute('y', 48 - arcHeight - 3);
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('fill', color);
+      label.setAttribute('font-size', '9');
+      label.setAttribute('font-family', 'inherit');
+      label.setAttribute('font-weight', '600');
+      if (arc.type === 'walk') label.textContent = `W`;
+      else label.textContent = `T`;
+
+      arcSvg.appendChild(path);
+      arcSvg.appendChild(arrow);
+      arcSvg.appendChild(label);
+    });
+  }
+
+  // ---- Log ----
+  function addLog(type, msg) {
+    const icons = { walk: '\u{1F6B6}', tram: '\u{1F68B}', fail: '\u274C', arrive: '\u{1F3C1}' };
+    const entry = document.createElement('div');
+    entry.className = 'log-entry ' + type + '-log';
+    entry.innerHTML = `<span class="log-time">${totalTime}m</span><span class="log-icon">${icons[type]}</span><span>${msg}</span>`;
+    logPanel.prepend(entry);
+  }
+
+  // ---- Status ----
+  function setStatus(type, msg) {
+    statusMsg.className = 'status ' + type;
+    statusMsg.textContent = msg;
+  }
+
+  // ---- Update Stats ----
+  function updateStats() {
+    statPos.textContent = pos;
+    statTime.textContent = totalTime;
+  }
+
+  // ---- Scroll to current position ----
+  function scrollToPos() {
+    const el = document.getElementById('block-' + pos);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
+
+  // ---- Start Game ----
+  function startGame() {
+    N = getN();
+    failProb = getFailProb();
+    pos = 1;
+    totalTime = 0;
+    playing = true;
+    visited = new Set([1]);
+    arcs = [];
+    logPanel.innerHTML = '';
+
+    document.getElementById('inputN').disabled = true;
+    document.getElementById('inputFail').disabled = true;
+    document.getElementById('ruleFailProb').textContent = failProb;
+    statGoal.textContent = N;
+
+    const { policy } = computeOptimalPolicy();
+    statOptimal.textContent = optimalTime.toFixed(1);
+    renderStreet(policy);
+    updateStats();
+    drawArcs();
+
+    btnStart.disabled = true;
+    btnWalk.disabled = false;
+    btnTram.disabled = (pos * 2 > N && pos < N) ? true : false;
+    // Tram always available: even if 2s > n, tram goes to min(2s,n)
+    btnTram.disabled = false;
+
+    setStatus('info', `You are at block ${pos}. Walk (+1, 1min) or Tram (x2, 2min, ${(failProb*100).toFixed(0)}% fail)?`);
+    addLog('walk', `Starting at block 1. Goal: block ${N}.`);
+  }
+
+  // ---- Check Win ----
+  function checkWin() {
+    if (pos >= N) {
+      playing = false;
+      btnWalk.disabled = true;
+      btnTram.disabled = true;
+      const diff = totalTime - optimalTime;
+      const verdict = diff < 0.5 ? 'Optimal!' : diff < 3 ? 'Close!' : 'Could be faster.';
+      setStatus('success', `Arrived at block ${N} in ${totalTime} min! (Optimal: ${optimalTime.toFixed(1)}). ${verdict}`);
+      addLog('arrive', `Reached block ${N} in ${totalTime} minutes.`);
+      const { policy } = computeOptimalPolicy();
+      renderStreet(policy);
+      drawArcs();
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Walk ----
+  function doWalk() {
+    if (!playing || pos >= N) return;
+    const from = pos;
+    pos = Math.min(pos + 1, N);
+    totalTime += 1;
+    visited.add(pos);
+    arcs.push({ from, to: pos, type: 'walk' });
+
+    addLog('walk', `Walked ${from} \u2192 ${pos} (+1 min)`);
+    const { policy } = computeOptimalPolicy();
+    renderStreet(policy);
+    updateStats();
+    drawArcs();
+    scrollToPos();
+
+    if (!checkWin()) {
+      setStatus('info', `Walked to block ${pos}. Total: ${totalTime} min.`);
+    }
+  }
+
+  // ---- Tram ----
+  function doTram() {
+    if (!playing || pos >= N) return;
+    const from = pos;
+    const dest = Math.min(2 * pos, N);
+    totalTime += 2;
+
+    const success = Math.random() >= failProb;
+
+    if (success) {
+      pos = dest;
+      visited.add(pos);
+      arcs.push({ from, to: pos, type: 'tram' });
+      addLog('tram', `Tram ${from} \u2192 ${pos} (+2 min) \u2705`);
+
+      const { policy } = computeOptimalPolicy();
+      renderStreet(policy);
+      updateStats();
+      drawArcs();
+      scrollToPos();
+
+      // Flash green
+      const cell = document.getElementById('cell-' + pos);
+      if (cell) {
+        cell.classList.add('tram-success');
+        setTimeout(() => cell.classList.remove('tram-success'), 600);
+      }
+
+      if (!checkWin()) {
+        setStatus('success', `Tram worked! Jumped to block ${pos}. Total: ${totalTime} min.`);
+      }
+    } else {
+      // Fail: stay at same position
+      arcs.push({ from, to: from, type: 'fail' });
+      addLog('fail', `Tram failed at block ${from}! Still here. (+2 min wasted)`);
+
+      const { policy } = computeOptimalPolicy();
+      renderStreet(policy);
+      updateStats();
+      drawArcs();
+
+      // Flash red
+      const cell = document.getElementById('cell-' + pos);
+      if (cell) {
+        cell.classList.add('tram-fail');
+        setTimeout(() => cell.classList.remove('tram-fail'), 600);
+      }
+
+      setStatus('fail', `Tram broke down! Stuck at block ${pos}. Wasted 2 min. Total: ${totalTime} min.`);
+    }
+  }
+
+  // ---- Reset ----
+  function resetGame() {
+    playing = false;
+    pos = 1;
+    totalTime = 0;
+    visited = new Set();
+    arcs = [];
+    logPanel.innerHTML = '';
+    optimalTime = null;
+
+    document.getElementById('inputN').disabled = false;
+    document.getElementById('inputFail').disabled = false;
+
+    N = getN();
+    failProb = getFailProb();
+    statGoal.textContent = N;
+    statOptimal.textContent = '--';
+
+    btnStart.disabled = false;
+    btnWalk.disabled = true;
+    btnTram.disabled = true;
+
+    renderStreet(null);
+    updateStats();
+    arcSvg.innerHTML = '';
+    setStatus('info', 'Press Start to begin from block 1.');
+  }
+
+  // ---- Settings live update ----
+  document.getElementById('inputN').addEventListener('input', () => {
+    document.getElementById('ruleFailProb').textContent = getFailProb();
+    statGoal.textContent = getN();
+  });
+  document.getElementById('inputFail').addEventListener('input', () => {
+    document.getElementById('ruleFailProb').textContent = getFailProb();
+  });
+
+  // ---- Init ----
+  N = getN();
+  failProb = getFailProb();
+  renderStreet(null);
+  updateStats();
+</script>
+</body>
+</html>
